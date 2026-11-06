@@ -4,6 +4,7 @@
  * injected through NodeHostDeps.
  */
 import { L, type AlertsState, type Credentials, type CycleSnapshot, type Host, type HttpRequest, type HttpResponse, type LocalAuth, type Report, type Settings, type WidgetSummary } from "@cursor-usage/core";
+import { openAuthValue } from "./safeStorage";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -61,7 +62,7 @@ function loadSqlite(): typeof import("node:sqlite") | undefined {
 }
 
 /** Read cursorAuth/* keys with the runtime's built-in SQLite (read-only; works on multi-GB WAL databases). */
-export async function readLocalAuthFrom(path: string): Promise<LocalAuth> {
+export async function readLocalAuthFrom(path: string, open: (name: string, value: string) => string = openAuthValue): Promise<LocalAuth> {
   if (!existsSync(path)) throw new Error(L(`找不到 Cursor 登录数据：${path}`, `Cursor sign-in data not found: ${path}`));
   const sqlite = loadSqlite();
   if (!sqlite)
@@ -77,7 +78,10 @@ export async function readLocalAuthFrom(path: string): Promise<LocalAuth> {
     const out: Record<string, string> = {};
     for (const row of rows) {
       const value = typeof row.value === "string" ? row.value : row.value instanceof Uint8Array ? new TextDecoder().decode(row.value) : null;
-      if (value !== null) out[row.key.slice(AUTH_PREFIX.length)] = value;
+      if (value !== null) {
+        const name = row.key.slice(AUTH_PREFIX.length);
+        out[name] = open(name, value);
+      }
     }
     return out as LocalAuth;
   } finally {

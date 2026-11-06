@@ -1,8 +1,10 @@
+import { createCipheriv } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createNodeHost, credentialsInfo, httpRequest, readLocalAuthFrom, resolveStateDb, type SecretStore } from "../src/nodeHost";
+import { openStoredSecret, SAFE_STORAGE_PREFIX } from "../src/safeStorage";
 import { setLang } from "@cursor-usage/core";
 import { dashboardHtml, levelOf, statusView, summaryText } from "../src/present";
 import { route, type ExtensionFacade } from "../src/router";
@@ -53,6 +55,29 @@ describe("local auth via node:sqlite", () => {
     db.close();
     expect(await readLocalAuthFrom(path)).toEqual({ accessToken: "a.b.c", cachedEmail: "me@x.y" });
     await expect(readLocalAuthFrom(join(dir, "missing.vscdb"))).rejects.toThrow("找不到");
+  });
+
+  it("decrypts safe-storage tokens and does not rewrite them", async () => {
+    const key = Buffer.from(Array.from({ length: 32 }, (_, i) => i));
+    const nonce = Buffer.from(Array.from({ length: 12 }, (_, i) => i));
+    const cipher = createCipheriv("aes-256-gcm", key, nonce);
+    const body = Buffer.concat([cipher.update("header.payload.sig"), cipher.final(), cipher.getAuthTag()]);
+    const stored = SAFE_STORAGE_PREFIX + Buffer.concat([Buffer.from("v10"), nonce, body]).toString("base64");
+    expect(openStoredSecret(stored, { key })).toBe("header.payload.sig");
+    expect(openStoredSecret("plain.jwt.sig", { key })).toBe("plain.jwt.sig");
+
+    const { DatabaseSync } = (process as any).getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
+    const path = join(dir, "encrypted.vscdb");
+    const db = new DatabaseSync(path);
+    db.exec("CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)");
+    db.prepare("INSERT INTO ItemTable VALUES (?, ?)").run("cursorAuth/accessToken", stored);
+    db.close();
+    const open = (name: string, value: string) => (name === "accessToken" ? openStoredSecret(value, { key }) : value);
+    expect(await readLocalAuthFrom(path, open)).toEqual({ accessToken: "header.payload.sig" });
+    const check = new DatabaseSync(path, { readOnly: true });
+    const row = check.prepare("SELECT value FROM ItemTable WHERE key = ?").get("cursorAuth/accessToken") as { value: string };
+    check.close();
+    expect(row.value).toBe(stored);
   });
 
   it("finds state.vscdb next to the extension's global storage", () => {

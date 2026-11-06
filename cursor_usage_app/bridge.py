@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 
 from . import __version__, store
 from .i18n import L
+from .safe_storage import open_auth_value
 
 logger = logging.getLogger("cursor_usage_app.bridge")
 
@@ -58,7 +59,13 @@ def read_local_auth(db_path: Path | None = None) -> dict[str, str]:
         rows = conn.execute("SELECT key, value FROM ItemTable WHERE key LIKE 'cursorAuth/%'").fetchall()
     finally:
         conn.close()
-    return {k[len(AUTH_PREFIX):]: v for k, v in rows if isinstance(v, str)}
+    out: dict[str, str] = {}
+    for key, value in rows:
+        if not isinstance(value, str) or not key.startswith(AUTH_PREFIX):
+            continue
+        name = key[len(AUTH_PREFIX) :]
+        out[name] = open_auth_value(name, value)
+    return out
 
 
 def write_local_auth(patch: dict[str, str], db_path: Path | None = None) -> None:

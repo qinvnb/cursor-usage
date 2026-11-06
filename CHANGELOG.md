@@ -2,6 +2,13 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/)。
 
+## 2.1.2 - 2026-11-06
+
+- 读取 Cursor 登录状态时解密 `cursor-safe-storage:v1:` 令牌。Cursor 现在把 access token
+  和 refresh token 加密存在 `state.vscdb` 里，旧逻辑把密文当成 JWT，刷新会失败。
+  解密只发生在内存中，不会写回 `state.vscdb`
+- 扩展 0.1.2：同样解密本机加密令牌，不写回 Cursor 的登录数据
+
 ## 2.1.1 - 2026-10-08
 
 - 修复任务栏组件在 Windows 11 默认居中对齐（注册表没有 `TaskbarAl`）时不嵌入、
