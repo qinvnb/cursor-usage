@@ -120,6 +120,8 @@ describe("node host", () => {
     await host.saveCredentials({ accessToken: " header.payload.signature ", email: "a@b.c" });
     expect(await host.getCredentials()).toEqual({ accessToken: "header.payload.signature", refreshToken: "", email: "a@b.c" });
     expect((await credentialsInfo(secrets)).tokenPreview).toBe("…ignature");
+    await host.saveCredentials({ accessToken: "crsr_secretvalue" });
+    expect((await credentialsInfo(secrets)).tokenPreview).toBe("crsr_…");
     await expect(host.writeLocalAuth({ accessToken: "x" })).rejects.toThrow();
     expect((await host.loadSettings()).persistLocalRefresh).toBe(false);
   });

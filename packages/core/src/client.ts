@@ -118,6 +118,19 @@ export class CursorClient {
     );
   }
 
+  /** A user API key (`crsr_…`) is exchanged for a short-lived access token. Not retried. */
+  exchangeUserApiKey(apiKey: string): Promise<any> {
+    return this.requestJson(
+      {
+        url: `${API2}/auth/exchange_user_api_key`,
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+        body: "{}",
+      },
+      { label: "auth/exchange_user_api_key", retry: false },
+    );
+  }
+
   /** OAuth refresh is never retried: a rotated refresh token must not be spent twice. */
   refreshAccessToken(refreshToken: string): Promise<any> {
     return this.requestJson(

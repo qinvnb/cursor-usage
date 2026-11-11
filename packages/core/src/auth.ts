@@ -10,10 +10,43 @@ export interface ResolvedAuth {
   membershipType: string | null;
 }
 
+const API_KEY = /^crsr_[A-Za-z0-9_-]{8,}$/;
+const exchangedKeys = new Map<string, { token: string; until: number }>();
+
+export function isUserApiKey(value: string): boolean {
+  return API_KEY.test((value || "").trim());
+}
+
+/** Exchange a long-lived user API key for a session JWT. The key itself is kept; the JWT is cached only in memory. */
+export async function tokenFromApiKey(client: CursorClient, apiKey: string, nowMs = Date.now()): Promise<string> {
+  const key = apiKey.trim();
+  const cached = exchangedKeys.get(key);
+  if (cached && cached.until > nowMs) return cached.token;
+  let data: any;
+  try {
+    data = await client.exchangeUserApiKey(key);
+  } catch (error) {
+    exchangedKeys.delete(key);
+    if (error instanceof CursorApiError && (error.status === 401 || error.status === 403)) {
+      throw new CursorApiError(L("API Key 无效或已撤销", "The API key is invalid or has been revoked"), error.status);
+    }
+    throw error;
+  }
+  const access = String(data?.accessToken || data?.access_token || "");
+  if (!access || tokenExpired(access, 0, nowMs)) {
+    exchangedKeys.delete(key);
+    throw new CursorApiError(L("API Key 兑换失败", "Could not exchange the API key"));
+  }
+  const expMs = Number(jwtPayload(access).exp || 0) * 1000;
+  exchangedKeys.set(key, { token: access, until: expMs - 5 * 60 * 1000 });
+  return access;
+}
+
 async function manualToken(host: Host, client: CursorClient, creds: Credentials): Promise<string> {
   const access = (creds.accessToken || "").trim();
   const refresh = (creds.refreshToken || "").trim();
-  if (!access) throw new CursorApiError(L("手动凭证为空，请在设置中粘贴 Session Token", "No manual credentials: paste a session token in Settings"));
+  if (!access) throw new CursorApiError(L("手动凭证为空，请在设置中粘贴 Session Token 或 API Key", "No manual credentials: paste a session token or an API key in Settings"));
+  if (isUserApiKey(access)) return tokenFromApiKey(client, access);
   if (!tokenExpired(access)) return access;
   if (!refresh)
     throw new CursorApiError(L("手动 access token 已过期，且没有 refresh token，请重新粘贴凭证", "The manual access token expired and there is no refresh token; paste new credentials"));
@@ -28,7 +61,7 @@ async function manualAuth(host: Host, client: CursorClient, creds: Credentials):
   return {
     token: await manualToken(host, client, creds),
     source: "manual",
-    email: creds.email || L("(手动凭证)", "(manual credentials)"),
+    email: creds.email || (isUserApiKey(creds.accessToken) ? L("(API Key)", "(API key)") : L("(手动凭证)", "(manual credentials)")),
     membershipType: null,
   };
 }
@@ -43,7 +76,10 @@ async function manualAuth(host: Host, client: CursorClient, creds: Credentials):
  */
 export async function resolveAuth(host: Host, client: CursorClient, settings: Settings): Promise<ResolvedAuth> {
   const env = await host.envToken();
-  if (env) return { token: env, source: "env", email: L("(环境变量)", "(environment variable)"), membershipType: null };
+  if (env) {
+    const token = isUserApiKey(env) ? await tokenFromApiKey(client, env) : env;
+    return { token, source: "env", email: isUserApiKey(env) ? L("(API Key)", "(API key)") : L("(环境变量)", "(environment variable)"), membershipType: null };
+  }
 
   const creds = await host.getCredentials();
   if (settings.authSource === "manual" && creds?.accessToken) return manualAuth(host, client, creds);
@@ -95,13 +131,14 @@ export function parseSessionInput(raw: string): { accessToken: string; emailHint
   }
   s = s.replace(/%3A%3A/gi, "::").trim();
   if (s.toLowerCase().startsWith("bearer ")) s = s.slice(7).trim();
+  if (isUserApiKey(s)) return { accessToken: s, emailHint: "" };
   if (s.includes("::")) {
     const [left, right] = [s.slice(0, s.indexOf("::")).trim(), s.slice(s.indexOf("::") + 2).trim()];
     if (right.split(".").length >= 3) s = right;
     else if (left.split(".").length >= 3) s = left;
-    else throw new CursorApiError(L("无法识别凭证格式，请粘贴 access token 或 WorkosCursorSessionToken", "Unrecognized format: paste an access token or WorkosCursorSessionToken"));
+    else throw new CursorApiError(L("无法识别凭证格式，请粘贴 API Key、access token 或 WorkosCursorSessionToken", "Unrecognized format: paste an API key, access token, or WorkosCursorSessionToken"));
   }
-  if (s.split(".").length < 3) throw new CursorApiError(L("看起来不是有效的 JWT access token", "This does not look like a valid JWT access token"));
+  if (s.split(".").length < 3) throw new CursorApiError(L("看起来不是有效的 JWT access token 或 API Key", "This does not look like a valid JWT access token or API key"));
   let emailHint = "";
   try {
     const sub = String(jwtPayload(s).sub || "");

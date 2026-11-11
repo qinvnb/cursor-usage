@@ -96,8 +96,12 @@ class BridgeTests(unittest.TestCase):
         self.assertTrue(self.app.applied[-1]["ballEnabled"])
 
     def test_env_token_parsing(self) -> None:
-        with patch.dict("os.environ", {"CURSOR_SESSION_TOKEN": "user%3A%3Aa.b.c"}, clear=False):
+        with patch.dict("os.environ", {"CURSOR_API_KEY": "", "CURSOR_SESSION_TOKEN": "user%3A%3Aa.b.c"}, clear=False):
             self.assertEqual(bridge.env_token(), "a.b.c")
+
+    def test_env_api_key_is_preferred(self) -> None:
+        with patch.dict("os.environ", {"CURSOR_API_KEY": "crsr_abc12345", "CURSOR_SESSION_TOKEN": "user%3A%3Aa.b.c"}, clear=False):
+            self.assertEqual(bridge.env_token(), "crsr_abc12345")
 
 
 if __name__ == "__main__":

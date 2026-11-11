@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dailyModelBreakdown, dailyTokens, hourlyHeatmap, totalTokens } from "../src/aggregate";
 import { evaluateAlerts, normalizeThresholds, pendingAlerts } from "../src/alerts";
-import { parseSessionInput } from "../src/auth";
+import { parseSessionInput, resolveAuth, tokenFromApiKey } from "../src/auth";
 import { CursorApiError, CursorClient } from "../src/client";
 import { completeDaily, localDateKey } from "../src/daily";
 import { UsageEngine } from "../src/engine";
@@ -270,7 +270,65 @@ describe("parseSessionInput", () => {
     expect(parseSessionInput(`WorkosCursorSessionToken=abc%3A%3A${token}; Path=/`).accessToken).toBe(token);
     expect(parseSessionInput(`abc::${token}`).emailHint).toBe("user@example.com");
     expect(parseSessionInput(`Bearer ${token}`).accessToken).toBe(token);
+    expect(parseSessionInput("Bearer crsr_userkey123").accessToken).toBe("crsr_userkey123");
     expect(() => parseSessionInput("nope")).toThrow(CursorApiError);
+  });
+});
+
+describe("user API key", () => {
+  const session = jwt({ sub: "auth0|u", exp: 9_999_999_999 });
+  const hostFor = (handler: Host["http"]) => ({ http: handler }) as unknown as Host;
+
+  it("exchanges the key once and reuses the session until it nears expiry", async () => {
+    let calls = 0;
+    const client = new CursorClient(
+      hostFor(async (req) => {
+        calls += 1;
+        expect(req.url).toContain("/auth/exchange_user_api_key");
+        expect(req.headers.Authorization).toBe("Bearer crsr_userkey123");
+        return { status: 200, headers: {}, body: JSON.stringify({ accessToken: session }) };
+      }),
+      async () => {},
+    );
+    expect(await tokenFromApiKey(client, "crsr_userkey123")).toBe(session);
+    expect(await tokenFromApiKey(client, "crsr_userkey123")).toBe(session);
+    expect(calls).toBe(1);
+  });
+
+  it("maps a rejected key to a clear error and does not cache it", async () => {
+    const client = new CursorClient(
+      hostFor(async () => ({ status: 401, headers: {}, body: "Invalid User API Key" })),
+      async () => {},
+    );
+    await expect(tokenFromApiKey(client, "crsr_rejected1")).rejects.toThrow(/API Key/);
+  });
+
+  it("uses the exchanged session for a manual API key without saving it", async () => {
+    const saved: string[] = [];
+    const host: Host = {
+      http: async (req) => {
+        if (req.url.includes("exchange_user_api_key")) {
+          return { status: 200, headers: {}, body: JSON.stringify({ accessToken: session }) };
+        }
+        return { status: 200, headers: {}, body: "{}" };
+      },
+      envToken: async () => null,
+      readLocalAuth: async () => ({}),
+      writeLocalAuth: async () => {},
+      getCredentials: async () => ({ accessToken: "crsr_manualkey1", refreshToken: "", email: "" }),
+      saveCredentials: async (patch) => void saved.push(patch.accessToken || ""),
+      loadSettings: async () => ({ authSource: "manual", persistLocalRefresh: false, alertsEnabled: false, refreshSeconds: 60 }),
+      loadState: async () => ({ report: null, history: [], alerts: {} }),
+      saveReport: async () => {},
+      saveHistory: async () => {},
+      saveAlertsState: async () => {},
+      notify: async () => {},
+    };
+    const client = new CursorClient(host, async () => {});
+    const auth = await resolveAuth(host, client, { authSource: "manual", persistLocalRefresh: false, alertsEnabled: false, refreshSeconds: 60 });
+    expect(auth.token).toBe(session);
+    expect(auth.email).toBe("(API Key)");
+    expect(saved).toEqual([]);
   });
 });
 

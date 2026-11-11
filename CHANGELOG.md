@@ -2,8 +2,9 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/)。
 
-## 扩展 0.1.3 - 2026-11-11
+## 扩展 0.1.4 - 2026-11-11
 
+- 设置里可以粘贴 User API Key（`crsr_…`），或用环境变量 `CURSOR_API_KEY`。Key 会兑换成短时会话后再拉取用量，Key 本身不会被换成会过期的 token
 - macOS 从钥匙串读取 `Cursor Safe Storage`（账户 `Cursor Key`，旧版回退 `Cursor`），
   解密 `cursor-safe-storage:v1:` 登录令牌。解密只发生在内存中，不会写回 `state.vscdb`
 

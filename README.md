@@ -104,7 +104,7 @@ python run.py --debug           # 打开 WebView 开发者工具
 
 只改界面时可以不启动桌面端：`npm run dev` 会在浏览器里用测试数据运行真实的数据核心。
 
-可选环境变量：`CURSOR_SESSION_TOKEN` / `CURSOR_ACCESS_TOKEN` 可提供会话令牌，
+可选环境变量：`CURSOR_API_KEY`（Dashboard 的 User API Key，`crsr_…`）、`CURSOR_SESSION_TOKEN` / `CURSOR_ACCESS_TOKEN` 可提供会话令牌，
 `CURSOR_STATE_DB` 可指定 Cursor `state.vscdb` 路径。
 
 ## 构建

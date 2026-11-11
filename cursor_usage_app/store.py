@@ -764,7 +764,7 @@ def credentials_public_info() -> dict[str, Any]:
     refresh = creds.get("refreshToken") or ""
     preview = ""
     if access:
-        preview = ("…" + access[-8:]) if len(access) > 8 else "✓"
+        preview = "crsr_…" if str(access).startswith("crsr_") else (("…" + access[-8:]) if len(access) > 8 else "✓")
     return {
         "hasManualCredentials": bool(access),
         "hasRefreshToken": bool(refresh),

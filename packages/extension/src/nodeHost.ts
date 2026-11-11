@@ -108,6 +108,8 @@ export function createNodeHost(deps: NodeHostDeps): Host {
   return {
     http: (req) => httpRequest(req, deps.fetchImpl),
     envToken: async () => {
+      const apiKey = (env.CURSOR_API_KEY || "").trim();
+      if (apiKey) return apiKey;
       const raw = env.CURSOR_SESSION_TOKEN || env.CURSOR_ACCESS_TOKEN;
       return raw ? raw.replace(/%3A%3A/g, "::").split("::").pop()!.trim() || null : null;
     },
@@ -167,6 +169,6 @@ export async function credentialsInfo(secrets: SecretStore): Promise<{ hasManual
     hasManualCredentials: !!access,
     hasRefreshToken: !!creds.refreshToken,
     manualEmail: creds.email || "",
-    tokenPreview: access ? (access.length > 8 ? `…${access.slice(-8)}` : L("已设置", "set")) : "",
+    tokenPreview: access ? (access.startsWith("crsr_") ? "crsr_…" : access.length > 8 ? `…${access.slice(-8)}` : L("已设置", "set")) : "",
   };
 }

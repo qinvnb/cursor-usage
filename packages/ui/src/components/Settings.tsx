@@ -394,12 +394,15 @@ export function SettingsDrawer({ api, report, settings, onChange, onClose, onCre
                 <div class="hint">
                   {info?.hasManualCredentials
                     ? `${L("已保存", "Saved")} ${info.tokenPreview}${info.manualEmail ? ` · ${info.manualEmail}` : ""}`
-                    : L("粘贴 access token 或 WorkosCursorSessionToken", "Paste an access token or WorkosCursorSessionToken")}
+                    : L(
+                        "粘贴 Dashboard 的 User API Key（crsr_…）、access token 或 WorkosCursorSessionToken。Admin API Key 不能查个人用量",
+                        "Paste a Dashboard User API Key (crsr_…), an access token, or WorkosCursorSessionToken. An Admin API key cannot read personal usage",
+                      )}
                 </div>
               </div>
               <textarea
                 value={token}
-                placeholder={L("eyJ… 或 WorkosCursorSessionToken=…", "eyJ… or WorkosCursorSessionToken=…")}
+                placeholder={L("crsr_…、eyJ… 或 WorkosCursorSessionToken=…", "crsr_…, eyJ…, or WorkosCursorSessionToken=…")}
                 onInput={(e) => setToken((e.target as HTMLTextAreaElement).value)}
               />
               <input

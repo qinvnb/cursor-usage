@@ -86,6 +86,9 @@ def write_local_auth(patch: dict[str, str], db_path: Path | None = None) -> None
 
 
 def env_token() -> str | None:
+    api_key = (os.environ.get("CURSOR_API_KEY") or "").strip()
+    if api_key:
+        return api_key
     env = os.environ.get("CURSOR_SESSION_TOKEN") or os.environ.get("CURSOR_ACCESS_TOKEN")
     if not env:
         return None
