@@ -1,4 +1,4 @@
-import { createCipheriv } from "node:crypto";
+import { createCipheriv, pbkdf2Sync } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,6 +78,16 @@ describe("local auth via node:sqlite", () => {
     const row = check.prepare("SELECT value FROM ItemTable WHERE key = ?").get("cursorAuth/accessToken") as { value: string };
     check.close();
     expect(row.value).toBe(stored);
+  });
+
+  it("decrypts macOS safe-storage with the Keychain password", () => {
+    const password = "cursor-test-password";
+    const key = pbkdf2Sync(password, "saltysalt", 1003, 16, "sha1");
+    const cipher = createCipheriv("aes-128-cbc", key, Buffer.alloc(16, 0x20));
+    const body = Buffer.concat([cipher.update("header.payload.sig"), cipher.final()]);
+    const stored = SAFE_STORAGE_PREFIX + Buffer.concat([Buffer.from("v10"), body]).toString("base64");
+    expect(openStoredSecret(stored, { macPassword: password })).toBe("header.payload.sig");
+    expect(() => openStoredSecret(stored, { macPassword: "wrong" })).toThrow("无法解密");
   });
 
   it("finds state.vscdb next to the extension's global storage", () => {

@@ -2,6 +2,11 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/)。
 
+## 扩展 0.1.3 - 2026-11-11
+
+- macOS 从钥匙串读取 `Cursor Safe Storage`（账户 `Cursor Key`，旧版回退 `Cursor`），
+  解密 `cursor-safe-storage:v1:` 登录令牌。解密只发生在内存中，不会写回 `state.vscdb`
+
 ## 2.1.2 - 2026-11-06
 
 - 读取 Cursor 登录状态时解密 `cursor-safe-storage:v1:` 令牌。Cursor 现在把 access token

@@ -1,12 +1,14 @@
 /**
  * Decrypt Cursor's `cursor-safe-storage:v1:` auth secrets.
  *
- * On Windows, Cursor stores accessToken and refreshToken with Electron
- * safeStorage: a DPAPI-wrapped AES-256 key in Local State, then a `v10`
- * AES-GCM blob. The plaintext stays in memory and is never written back.
+ * Windows: Electron safeStorage is a DPAPI-wrapped AES-256 key in Local State,
+ * then a `v10` AES-GCM blob. macOS: the same prefix wraps Chromium's `v10`
+ * AES-128-CBC ciphertext; the password comes from the Keychain item
+ * "Cursor Safe Storage" / "Cursor Key". Plaintext stays in memory and is
+ * never written back.
  */
 import { execFileSync } from "node:child_process";
-import { createDecipheriv } from "node:crypto";
+import { createDecipheriv, pbkdf2Sync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -43,11 +45,14 @@ export function openAuthValue(name: string, value: string, open: (value: string)
   return open(value);
 }
 
-export function openStoredSecret(value: string, options: { key?: Buffer; unprotect?: (blob: Buffer) => Buffer; localStatePath?: string } = {}): string {
+export function openStoredSecret(
+  value: string,
+  options: { key?: Buffer; unprotect?: (blob: Buffer) => Buffer; localStatePath?: string; macPassword?: string } = {},
+): string {
   if (!value.startsWith(SAFE_STORAGE_PREFIX)) return value;
   try {
     const blob = Buffer.from(value.slice(SAFE_STORAGE_PREFIX.length), "base64");
-    const plain = blob.subarray(0, 3).toString("utf8") === "v10" ? decryptV10(blob, options) : (options.unprotect ?? dpapiUnprotect)(blob);
+    const plain = decryptBlob(blob, options);
     const text = plain.toString("utf8");
     if (!text) throw fail();
     return text;
@@ -55,6 +60,45 @@ export function openStoredSecret(value: string, options: { key?: Buffer; unprote
     if (error instanceof Error && error.name === "SafeStorageError") throw error;
     throw fail();
   }
+}
+
+function decryptBlob(blob: Buffer, options: { key?: Buffer; unprotect?: (blob: Buffer) => Buffer; localStatePath?: string; macPassword?: string }): Buffer {
+  // An explicit Windows key keeps the AES-GCM path, including tests run on a Mac.
+  if (options.macPassword !== undefined || (process.platform === "darwin" && options.key === undefined)) {
+    return decryptMacV10(blob, options.macPassword ?? readMacKeychainPassword());
+  }
+  if (blob.subarray(0, 3).toString("utf8") === "v10") return decryptV10(blob, options);
+  return (options.unprotect ?? dpapiUnprotect)(blob);
+}
+
+/** Chromium macOS OSCrypt: PBKDF2-HMAC-SHA1 + AES-128-CBC, IV of 16 spaces. */
+function decryptMacV10(blob: Buffer, password: string): Buffer {
+  if (blob.subarray(0, 3).toString("utf8") !== "v10" || blob.length <= 3) throw fail();
+  const key = pbkdf2Sync(password, "saltysalt", 1003, 16, "sha1");
+  const decipher = createDecipheriv("aes-128-cbc", key, Buffer.alloc(16, 0x20));
+  return Buffer.concat([decipher.update(blob.subarray(3)), decipher.final()]);
+}
+
+function readMacKeychainPassword(): string {
+  const accounts = ["Cursor Key", "Cursor"];
+  for (const account of accounts) {
+    try {
+      const out = execFileSync("security", ["find-generic-password", "-s", "Cursor Safe Storage", "-a", account, "-w"], {
+        encoding: "utf8",
+        timeout: 120_000,
+      });
+      const password = out.replace(/\r?\n$/, "");
+      if (password) return password;
+    } catch {
+      continue;
+    }
+  }
+  throw own(
+    L(
+      "无法从钥匙串读取 Cursor 的加密密钥。请在系统提示中允许访问「Cursor Safe Storage」。",
+      'Could not read Cursor\'s encryption key from the Keychain. Allow access to "Cursor Safe Storage" when prompted.',
+    ),
+  );
 }
 
 function decryptV10(blob: Buffer, options: { key?: Buffer; unprotect?: (blob: Buffer) => Buffer; localStatePath?: string }): Buffer {
