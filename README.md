@@ -1,5 +1,7 @@
 # Cursor Usage · Cursor 用量本地看板
 
+中文 | [English](readme-en.md)
+
 <p align="center">
   <img src="assets/app.png" width="96" alt="Cursor Usage 图标">
 </p>
