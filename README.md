@@ -2,6 +2,8 @@
 
 中文 | [English](readme-en.md)
 
+Cursor 已更名为 **Grok Build**。本项目目前按旧版 Cursor 套餐的月度额度与按需用量口径展示数据。切换到 **The X Subscription** 后，用量改用每周共享额度，暂未验证看板能否准确显示。 [官方更名公告](https://grok.com/news/cursor-is-now-grok-build) · [套餐差异](https://docs.grok.com/build/agents-window/account/pricing/legacy-cursor-plans)
+
 <p align="center">
   <img src="assets/app.png" width="96" alt="Cursor Usage 图标">
 </p>
@@ -69,7 +71,7 @@ Cursor 插件（`packages/extension`）复用同一个 core 与看板：引擎�
 
 ### Cursor 插件
 
-在 Cursor 的扩展面板搜索 `qinvnb.cursor-usage`（显示名 **Cursor Usage**，发布者 qinvnb）并安装，
+在 Cursor / Grok Build 的扩展面板搜索 `qinvnb.cursor-usage`（发布者 qinvnb）并安装，
 也可以在 [Open VSX](https://open-vsx.org/extension/qinvnb/cursor-usage) 查看。安装后状态栏右侧会出现用量，
 点击或执行命令 `Cursor Usage: 打开用量看板`。设置项见 [packages/extension/README.md](packages/extension/README.md)。
 

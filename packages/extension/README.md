@@ -8,6 +8,11 @@ on-demand spend at a glance; click it for a full dashboard. English and 中文.
 
 [中文说明](#中文说明)
 
+**Grok Build compatibility.** Cursor has been renamed Grok Build. The extension uses
+the legacy Cursor plans' monthly usage and on-demand billing model. Reporting for
+the shared weekly usage pool under The X Subscription has yet to be verified.
+[Plan differences](https://docs.grok.com/build/agents-window/account/pricing/legacy-cursor-plans)
+
 ## Features
 
 - **Status bar**: `Plan Auto x% · API y%` or `On-demand $x / $y`, coloured when a threshold is
@@ -52,6 +57,8 @@ on-demand spend at a glance; click it for a full dashboard. English and 中文.
 ---
 
 ## 中文说明
+
+Cursor 已更名为 Grok Build。当前扩展按旧版 Cursor 套餐的月度额度和按需计费口径显示用量，暂未验证 The X Subscription 的每周共享额度。
 
 在 Cursor 里直接查看自己的用量：状态栏常驻显示套餐内额度或个人按需用量，点击打开完整看板。
 

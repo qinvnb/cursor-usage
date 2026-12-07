@@ -2,6 +2,8 @@
 
 [中文](README.md) | English
 
+Cursor is now **Grok Build**. This project currently reports usage using the legacy Cursor plans' monthly allowances and on-demand billing. Compatibility with the shared weekly usage pool under **The X Subscription** has yet to be verified. [Rename announcement](https://grok.com/news/cursor-is-now-grok-build) · [Plan differences](https://docs.grok.com/build/agents-window/account/pricing/legacy-cursor-plans)
+
 A local dashboard for Cursor plan allowances, personal on-demand spending, daily trends, and per-model costs. Sign in to Cursor on your computer, then choose the Windows desktop app or the Cursor extension.
 
 **[Download for Windows](https://github.com/qinvnb/cursor-usage/releases/latest)** · **[Install from Open VSX](https://open-vsx.org/extension/qinvnb/cursor-usage)**
@@ -24,7 +26,7 @@ The screenshot uses the project's sample data. Usage data stays on your computer
 
 ### Cursor extension
 
-Install **Cursor Usage** by searching for `qinvnb.cursor-usage` in the extension panel. Click the usage indicator in the status bar or run **Cursor Usage: Open Usage Dashboard**. On Cursor 3.x, use **Classic** mode to load third-party extensions. [Extension settings and FAQ](packages/extension/README.md)
+In the Cursor / Grok Build extension panel, search for `qinvnb.cursor-usage` and install it. Click the usage indicator in the status bar or run **Cursor Usage: Open Usage Dashboard**. On Cursor 3.x, use **Classic** mode to load third-party extensions. [Extension settings and FAQ](packages/extension/README.md)
 
 ### Windows desktop app
 

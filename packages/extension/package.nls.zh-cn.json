@@ -1,6 +1,6 @@
 {
-  "displayName": "Cursor Usage",
-  "description": "在状态栏查看 Cursor 套餐内额度（Cursor 模型 / 其他模型）与个人按需用量，打开完整的用量看板（每日趋势、模型成本、使用时段、历史周期）。数据只保存在本机。",
+  "displayName": "Cursor Usage (Grok Build)",
+  "description": "在 Grok Build 的状态栏查看旧版 Cursor 套餐额度及按需用量，并通过本地看板查看每日趋势、模型成本和历史账期。",
   "command.openDashboard": "打开用量看板",
   "command.refresh": "立即刷新用量",
   "command.copySummary": "复制用量摘要",
