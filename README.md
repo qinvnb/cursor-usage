@@ -4,12 +4,10 @@
   <img src="assets/app.png" width="96" alt="Cursor Usage 图标">
 </p>
 
-读取当前电脑的 Cursor 登录状态，展示计费周期、套餐内额度、个人按需用量、每日趋势和模型成本。
-有两种形态，共用同一套数据核心和看板：
+用同一个本地看板查看 Cursor 的计费周期、套餐内额度、个人按需用量、每日趋势和模型成本。先在这台电脑上登录 Cursor，再选择使用方式。
 
-- **桌面版**（Windows 11）：托盘、悬浮球、任务栏组件和独立看板窗口，[下载](https://github.com/qinvnb/cursor-usage/releases/latest)
-- **Cursor 插件**：状态栏常驻显示用量，命令面板打开看板，跟随编辑器主题；
-  在扩展面板搜索 `qinvnb.cursor-usage` 安装，或见 [Open VSX](https://open-vsx.org/extension/qinvnb/cursor-usage)
+- **[Windows 11 桌面版](#桌面版)** 适合在任务栏、托盘或悬浮球查看用量。[下载安装包](https://github.com/qinvnb/cursor-usage/releases/latest)
+- **[Cursor 插件](#cursor-插件)** 适合在编辑器状态栏查看用量、点击打开看板。扩展 ID 为 `qinvnb.cursor-usage`，Cursor 3.x 使用 **Classic** 模式。[Open VSX](https://open-vsx.org/extension/qinvnb/cursor-usage)
 
 数据只保存在本机。
 
@@ -17,6 +15,10 @@
 > 这是非官方社区项目，与 Cursor / Anysphere 无隶属或认可关系。项目使用非公开接口，
 > Cursor 更新后接口或登录数据格式可能变化。使用者应自行确认其使用方式符合 Cursor
 > 的服务条款。
+
+![Cursor Usage 看板总览，显示套餐额度、个人按需用量和每日趋势](assets/dashboard-demo.jpg)
+
+上图使用项目自带的示例数据。
 
 ## 功能
 
@@ -69,7 +71,7 @@ Cursor 插件（`packages/extension`）复用同一个 core 与看板：引擎�
 也可以在 [Open VSX](https://open-vsx.org/extension/qinvnb/cursor-usage) 查看。安装后状态栏右侧会出现用量，
 点击或执行命令 `Cursor Usage: 打开用量看板`。设置项见 [packages/extension/README.md](packages/extension/README.md)。
 
-> Cursor 3.x 的 glass 模式会禁用第三方插件，请在 classic 模式下使用。
+如果 Cursor 3.x 刚切换了界面模式，请确认当前使用 **Classic**，再查看状态栏中的用量入口。
 
 ### 桌面版
 
