@@ -2,6 +2,11 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/)。
 
+## 2.1.3 - 2026-12-09
+
+- Windows 桌面版支持在设置中使用 Cursor User API Key，也可通过 `CURSOR_API_KEY` 环境变量提供。
+- 拉取用量时换取短时会话，保存的 User API Key 可继续用于后续刷新。
+
 ## 扩展 0.1.4 - 2026-11-11
 
 - 设置里可以粘贴 User API Key（`crsr_…`），或用环境变量 `CURSOR_API_KEY`。Key 会兑换成短时会话后再拉取用量，Key 本身不会被换成会过期的 token

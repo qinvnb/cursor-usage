@@ -16,10 +16,10 @@ if ($LASTEXITCODE -ne 0) { throw "TypeScript tests failed ($LASTEXITCODE)" }
 npm run build
 if ($LASTEXITCODE -ne 0) { throw "Dashboard build failed ($LASTEXITCODE)" }
 
-python scripts\make_icon.py
-if ($LASTEXITCODE -ne 0) { throw "Icon generation failed ($LASTEXITCODE)" }
 python -m pip install -r requirements-dev.txt
 if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed ($LASTEXITCODE)" }
+python scripts\make_icon.py
+if ($LASTEXITCODE -ne 0) { throw "Icon generation failed ($LASTEXITCODE)" }
 python -m unittest discover -s tests -p "test_*.py"
 if ($LASTEXITCODE -ne 0) { throw "Python tests failed ($LASTEXITCODE)" }
 python -m PyInstaller --noconfirm CursorUsage.spec
