@@ -19,7 +19,7 @@ export interface PoolUsage {
 }
 
 export function poolLabel(pool: Pool): string {
-  return pool === "cursor" ? L("Cursor 模型", "Cursor models") : L("其他模型", "Other models");
+  return pool === "cursor" ? L("Cursor 模型", "Cursor models") : L("Other 模型", "Other models");
 }
 export const POOL_HINT: Record<Pool, string> = { cursor: "Auto", api: "API" };
 
@@ -47,6 +47,22 @@ function percent(value: unknown): number | null {
 }
 
 /** True when Cursor reports separate Auto / API percentages for this plan. */
+/** Minimum percent used before extrapolating a pool dollar limit from API-price spend. */
+export const POOL_LIMIT_MIN_PERCENT = 1;
+
+/** Estimate a pool dollar limit (whole dollars, returned in cents) from API-price cost and percent used. */
+export function estimatedPoolLimitCents(
+  costCents: number | null | undefined,
+  percentUsed: number | null | undefined,
+): number | null {
+  const cost = Number(costCents);
+  const pct = Number(percentUsed);
+  if (!Number.isFinite(cost) || cost <= 0) return null;
+  if (!Number.isFinite(pct) || pct < POOL_LIMIT_MIN_PERCENT) return null;
+  const wholeDollars = Math.round(cost / (pct / 100) / 100);
+  return wholeDollars > 0 ? wholeDollars * 100 : null;
+}
+
 export function hasPoolSplit(report: Pick<Report, "periodUsage"> | null | undefined): boolean {
   const usage = report?.periodUsage?.planUsage;
   return !!usage && (percent(usage.autoPercentUsed) !== null || percent(usage.apiPercentUsed) !== null);

@@ -77,7 +77,7 @@ export function evaluateAlerts(summary: WidgetSummary, nowMs = Date.now(), confi
       ],
       [
         "api",
-        L("套餐内其他模型（API）", "included other models (API)"),
+        L("套餐内 Other 模型（API）", "included other models (API)"),
         summary.apiPercentUsed,
         L("之后指定模型的请求将计入个人按需", "further requests to named models are billed on-demand"),
       ],

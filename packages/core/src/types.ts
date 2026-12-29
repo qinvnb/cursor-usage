@@ -140,6 +140,12 @@ export interface WidgetSummary {
   /** Included pools in percent: Cursor models (Auto / Composer) and other models (API). Null when the plan has no split. */
   autoPercentUsed?: number | null;
   apiPercentUsed?: number | null;
+  /** Included pools valued at API prices (cents); absent when event details are unavailable or the plan has no split. */
+  autoCostCents?: number | null;
+  apiCostCents?: number | null;
+  /** Estimated included pool limits (whole dollars in cents) extrapolated from cost and percent used. */
+  autoLimitCents?: number | null;
+  apiLimitCents?: number | null;
   usedPercent: number;
   topOnDemandModel: string | null;
   billingCycleStart: string | null;

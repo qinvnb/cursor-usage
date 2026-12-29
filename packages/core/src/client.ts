@@ -87,7 +87,7 @@ export class CursorClient {
     throw new CursorApiError(L(`请求失败（${label}）`, `Request failed (${label})`));
   }
 
-  connectPost(path: string, token: string, payload: unknown = {}): Promise<any> {
+  connectPost(path: string, token: string, payload: unknown = {}, timeoutMs = 30_000): Promise<any> {
     return this.requestJson(
       {
         url: `${API2}/${path}`,
@@ -95,7 +95,7 @@ export class CursorClient {
         headers: { "Content-Type": "application/json", "Connect-Protocol-Version": "1", Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload ?? {}),
       },
-      { label: path },
+      { label: path, timeoutMs },
     );
   }
 

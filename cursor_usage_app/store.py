@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -221,7 +222,8 @@ def summary_from_report(report: dict[str, Any]) -> dict[str, Any]:
     used_pct = (
         min(100.0, individual_used / individual_limit * 100.0) if individual_limit > 0 else 0.0
     )
-    plan_usage = (report.get("periodUsage") or {}).get("planUsage") or {}
+    period_usage = report.get("periodUsage") or {}
+    plan_usage = period_usage.get("planUsage") or {}
     has_pools = any(plan_usage.get(k) is not None for k in ("autoPercentUsed", "apiPercentUsed"))
 
     def pool(key: str) -> float | None:
@@ -231,6 +233,48 @@ def summary_from_report(report: dict[str, Any]) -> dict[str, Any]:
             return round(float(summary.get(key) or 0), 1)
         except (TypeError, ValueError):
             return 0.0
+
+    pool_costs: dict[str, float] = {}
+    included_models = report.get("includedModels") or []
+    if has_pools and isinstance(included_models, list) and included_models:
+        raw_bucket = period_usage.get("autoBucketModels")
+        auto_bucket = {m.strip().lower() for m in raw_bucket if isinstance(m, str)} if isinstance(raw_bucket, list) else set()
+        auto_cents = 0.0
+        api_cents = 0.0
+        for row in included_models:
+            if not isinstance(row, dict):
+                continue
+            name = str(row.get("model") or "").strip().lower()
+            is_cursor = bool(name) and (
+                bool(re.search(r"\(auto\b", name))
+                or name in ("auto", "default")
+                or name.startswith("composer")
+                or name in auto_bucket
+            )
+            try:
+                cents = float(row.get("costCents") or 0)
+            except (TypeError, ValueError):
+                cents = 0.0
+            if is_cursor:
+                auto_cents += cents
+            else:
+                api_cents += cents
+        def est_limit(cost: float, pct_raw: object) -> int | None:
+            try:
+                pct_val = float(pct_raw)
+            except (TypeError, ValueError):
+                return None
+            if cost <= 0 or pct_val < 1.0:
+                return None
+            dollars = int((cost / (pct_val / 100.0)) / 100.0 + 0.5)
+            return dollars * 100 if dollars > 0 else None
+
+        pool_costs = {
+            "autoCostCents": round(auto_cents, 2),
+            "apiCostCents": round(api_cents, 2),
+            "autoLimitCents": est_limit(auto_cents, plan_usage.get("autoPercentUsed")),
+            "apiLimitCents": est_limit(api_cents, plan_usage.get("apiPercentUsed")),
+        }
 
     return {
         "email": account.get("email"),
@@ -244,6 +288,7 @@ def summary_from_report(report: dict[str, Any]) -> dict[str, Any]:
         "includedRemainingCents": summary.get("includedRemainingCents"),
         "autoPercentUsed": pool("autoPercentUsed"),
         "apiPercentUsed": pool("apiPercentUsed"),
+        **pool_costs,
         "usedPercent": round(used_pct, 1),
         "topOnDemandModel": summary.get("topOnDemandModel"),
         "billingCycleStart": summary.get("billingCycleStart"),

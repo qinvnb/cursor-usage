@@ -4,7 +4,7 @@ import type { ResolvedAuth } from "./auth";
 import { CursorApiError, jwtPayload, type CursorClient } from "./client";
 import type { UsageEventCache } from "./events";
 import { asInt } from "./num";
-import { hasPoolSplit } from "./pools";
+import { estimatedPoolLimitCents, hasPoolSplit, includedPools } from "./pools";
 import type { CycleSnapshot, EventAggregation, JsonObject, Report, WidgetSummary } from "./types";
 
 type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
@@ -25,6 +25,7 @@ function unwrap<T>(result: Settled<T>): T {
 const PERIOD = "aiserver.v1.DashboardService/GetCurrentPeriodUsage";
 const PLAN = "aiserver.v1.DashboardService/GetPlanInfo";
 const POLICY = "aiserver.v1.DashboardService/GetUsageLimitPolicyStatus";
+const AGGREGATED_EVENTS = "aiserver.v1.DashboardService/GetAggregatedUsageEvents";
 
 function accountFrom(auth: ResolvedAuth, extra: Partial<Report["account"]> = {}): Report["account"] {
   return { email: auth.email, membershipType: auth.membershipType, authSource: auth.source, ...extra };
@@ -73,15 +74,21 @@ export async function fullReport(
   const userId = asInt(meData?.id);
   const start = periodUsage.billingCycleStart;
   const end = periodUsage.billingCycleEnd;
+  let sub: string | null = null;
+  try {
+    sub = jwtPayload(token).sub ?? null;
+  } catch {
+    sub = meData?.sub ?? null;
+  }
 
   let eventAgg: EventAggregation | null = null;
   let dayModels: Report["dailyModels"];
   let hourly: Report["hourly"];
   let dayTokens: Report["dailyTokens"];
   let legacyAgg: JsonObject | null = null;
-  if (userId && start && end) {
+  if (start && end) {
     try {
-      const events = await cache.events(token, userId, start, end);
+      const events = await cache.events(token, userId, start, end, userId || sub || 0);
       eventAgg = aggregateEventsByBucket(events);
       dayModels = dailyModelBreakdown(events);
       hourly = hourlyHeatmap(events);
@@ -91,12 +98,18 @@ export async function fullReport(
       cache.clear();
       warn(`filtered events unavailable: ${error.message}`);
       try {
-        legacyAgg = await client.webPost("/api/dashboard/get-aggregated-usage-events", token, {
-          teamId: 0,
-          startDate: String(start),
-          endDate: String(end),
-          userId,
-        });
+        legacyAgg = userId > 0
+          ? await client.webPost("/api/dashboard/get-aggregated-usage-events", token, {
+              teamId: 0,
+              startDate: String(start),
+              endDate: String(end),
+              userId,
+            })
+          : await client.connectPost(AGGREGATED_EVENTS, token, {
+              teamId: 0,
+              startDate: String(start),
+              endDate: String(end),
+            });
       } catch (fallbackError) {
         warn(`model aggregation unavailable: ${(fallbackError as Error).message}`);
       }
@@ -104,12 +117,6 @@ export async function fullReport(
   }
 
   const models = eventAgg ? eventAgg.models : legacyModelsToRows(normalizeModels(legacyAgg));
-  let sub: string | null = null;
-  try {
-    sub = jwtPayload(token).sub ?? null;
-  } catch {
-    sub = meData?.sub ?? null;
-  }
   return {
     fetchedAt: new Date().toISOString(),
     account: accountFrom(auth, {
@@ -167,7 +174,9 @@ export function widgetSummary(report: Report): WidgetSummary {
   const limit = Number(s.individualLimitCents || 0);
   const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
   const split = hasPoolSplit(report);
+  const pools = split && (report.includedModels?.length || 0) > 0 ? includedPools(report) : null;
   const round1 = (v: unknown) => Math.round(Number(v || 0) * 10) / 10;
+  const round2 = (v: unknown) => Math.round(Number(v || 0) * 100) / 100;
   const models = report.models || [];
   const sumOf = (key: "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens") => models.reduce((a, m) => a + Number(m[key] || 0), 0);
   const tokenCounts = { inputTokens: sumOf("inputTokens"), outputTokens: sumOf("outputTokens"), cacheReadTokens: sumOf("cacheReadTokens"), cacheWriteTokens: sumOf("cacheWriteTokens") };
@@ -184,6 +193,14 @@ export function widgetSummary(report: Report): WidgetSummary {
     ...(models.length ? { tokens: { ...tokenCounts, total: totalTokens(tokenCounts) } } : {}),
     autoPercentUsed: split ? round1(s.autoPercentUsed) : null,
     apiPercentUsed: split ? round1(s.apiPercentUsed) : null,
+    ...(pools
+      ? {
+          autoCostCents: round2(pools.cursor.costCents),
+          apiCostCents: round2(pools.api.costCents),
+          autoLimitCents: estimatedPoolLimitCents(pools.cursor.costCents, pools.cursor.percentUsed),
+          apiLimitCents: estimatedPoolLimitCents(pools.api.costCents, pools.api.percentUsed),
+        }
+      : {}),
     usedPercent: Math.round(pct * 10) / 10,
     topOnDemandModel: s.topOnDemandModel ?? null,
     billingCycleStart: s.billingCycleStart ?? null,

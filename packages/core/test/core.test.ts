@@ -8,7 +8,7 @@ import { UsageEngine } from "../src/engine";
 import { UsageEventCache } from "../src/events";
 import type { Host, HttpRequest, HttpResponse } from "../src/host";
 import { normalizeLangPref, resolveLang, setLang } from "../src/i18n";
-import { includedPools, modelPool } from "../src/pools";
+import { estimatedPoolLimitCents, includedPools, modelPool } from "../src/pools";
 import { cycleDailyTotals, cycleSnapshot, mergeLightweightReport, nextHistory, widgetSummary } from "../src/report";
 import type { Report, WidgetSummary } from "../src/types";
 
@@ -113,18 +113,25 @@ describe("included pools", () => {
     expect(includedPools(report({ limit: 2000 })).api.percentUsed).toBeNull();
   });
 
-  it("widget summary exposes pool percentages only when the plan has them", () => {
+  it("widget summary exposes pool percentages, API-price costs, and integer estimated limits when available", () => {
     const w = widgetSummary({ ...report({ autoPercentUsed: 10.37, apiPercentUsed: 100 }), account: {}, planInfo: {} });
     expect([w.autoPercentUsed, w.apiPercentUsed]).toEqual([10.4, 100]);
+    expect([w.autoCostCents, w.apiCostCents]).toEqual([100, 900]);
+    expect([w.autoLimitCents, w.apiLimitCents]).toEqual([1000, 900]);
+    expect(estimatedPoolLimitCents(3103.84, 15.645)).toBe(19800);
+    expect(estimatedPoolLimitCents(49, 0.019)).toBeNull();
+    const light = widgetSummary({ ...report({ autoPercentUsed: 10.37, apiPercentUsed: 100 }), includedModels: [], account: {}, planInfo: {} });
+    expect([light.autoCostCents, light.apiCostCents, light.autoLimitCents, light.apiLimitCents]).toEqual([undefined, undefined, undefined, undefined]);
     const legacy = widgetSummary({ ...report({ limit: 2000 }), account: {}, planInfo: {} });
     expect([legacy.autoPercentUsed, legacy.apiPercentUsed]).toEqual([null, null]);
+    expect([legacy.autoCostCents, legacy.apiCostCents]).toEqual([undefined, undefined]);
   });
 
   it("alerts per pool replace the dollar-based included alert", () => {
     const s = summary(0, 1000, { includedUsedCents: 2000, includedLimitCents: 2000, autoPercentUsed: 82, apiPercentUsed: 100 });
     const alerts = evaluateAlerts(s, 29 * DAY);
     expect(alerts.map((a) => a.key)).toEqual(["auto-80", "api-95"]);
-    expect(alerts[1].title).toContain("其他模型（API）");
+    expect(alerts[1].title).toContain("Other 模型（API）");
     expect(alerts[1].message).toContain("计入个人按需");
     const legacy = summary(0, 1000, { includedUsedCents: 2000, includedLimitCents: 2000 });
     expect(evaluateAlerts(legacy, 29 * DAY).map((a) => a.key)).toEqual(["inc-95"]);
@@ -434,5 +441,56 @@ describe("engine", () => {
     expect(saved).toHaveLength(0);
     await engine.refresh();
     expect(saved).toHaveLength(1);
+  });
+
+  it("fetches filtered usage events via api2 Connect RPC when /api/auth/me returns no userId (API key auth)", async () => {
+    const apiKeySession = jwt({ sub: "auth0|keyuser", exp: 9_999_999_999, type: "api_key_token" });
+    const savedSummaries: WidgetSummary[] = [];
+    const { host, saved } = fakeHost({
+      envToken: async () => "crsr_envkey1234",
+      saveReport: async (r, s) => {
+        saved.push(r);
+        savedSummaries.push(s);
+      },
+      http: async (req) => {
+        if (req.url.includes("exchange_user_api_key")) return { status: 200, headers: {}, body: JSON.stringify({ accessToken: apiKeySession }) };
+        if (req.url.includes("GetCurrentPeriodUsage")) {
+          return {
+            status: 200,
+            headers: {},
+            body: JSON.stringify({
+              billingCycleStart: "1000",
+              billingCycleEnd: String(1000 + 30 * DAY),
+              planUsage: { autoPercentUsed: 1, apiPercentUsed: 14.4 },
+              spendLimitUsage: { individualLimit: 30000, individualUsed: 0 },
+            }),
+          };
+        }
+        if (req.url.includes("GetPlanInfo")) return { status: 200, headers: {}, body: JSON.stringify({ planInfo: { planName: "Team" } }) };
+        if (req.url.includes("GetUsageLimitPolicyStatus")) return { status: 200, headers: {}, body: "{}" };
+        if (req.url.includes("/api/auth/me")) return { status: 204, headers: {}, body: "" };
+        if (req.url.includes("DashboardService/GetFilteredUsageEvents")) {
+          return {
+            status: 200,
+            headers: {},
+            body: JSON.stringify({
+              totalUsageEventsCount: 2,
+              usageEventsDisplay: [
+                { timestamp: "2000", kind: "USAGE_EVENT_KIND_INCLUDED_IN_BUSINESS", model: "Grok 4.5 (Auto Intelligence)", chargedCents: 49 },
+                { timestamp: "3000", kind: "USAGE_EVENT_KIND_INCLUDED_IN_BUSINESS", model: "gemini-4-neon-high", chargedCents: 2874 },
+              ],
+            }),
+          };
+        }
+        return { status: 404, headers: {}, body: "unexpected " + req.url };
+      },
+    });
+    const engine = new UsageEngine(host, { sleep: async () => {} });
+    await engine.init();
+    const status = await engine.refresh();
+    expect(status.state).toBe("idle");
+    expect(saved[0].includedModels).toHaveLength(2);
+    expect(savedSummaries[0].autoCostCents).toBe(49);
+    expect(savedSummaries[0].apiCostCents).toBe(2874);
   });
 });

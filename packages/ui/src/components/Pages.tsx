@@ -37,7 +37,7 @@ import { Card, ColumnChart, HBars, Heatmap, Legend, MetricGrid, Notes, SplitBar,
 import { DailyChart, TOKEN_PARTS } from "./DailyChart";
 import { DownloadIcon } from "./icons";
 import type { Tone } from "./kit";
-import { PoolBlock, QuotaBlock, Quotas, bucketDetail, poolExhaustedText, poolPace } from "./Quotas";
+import { PoolBlock, QuotaBlock, Quotas, bucketDetail, bucketEvents, poolExhaustedText, poolPace } from "./Quotas";
 import { HistoryTable, ModelsTable, Table, cacheHitRate, toCsv, type Column } from "./Tables";
 
 export interface PageContext {
@@ -251,7 +251,7 @@ export function OnDemandPage({ report, cycle, series, onExport, onPickModel }: P
 
   return (
     <>
-      <QuotaBlock single label={L("个人按需", "On-demand")} q={quota(used, limit, left, cycle)} kind="ondemand" cycle={cycle} detail={bucketDetail(report.onDemandModels)} />
+      <QuotaBlock single label={L("个人按需", "On-demand")} q={quota(used, limit, left, cycle)} kind="ondemand" cycle={cycle} detail={bucketDetail(report.onDemandModels)} events={bucketEvents(report.onDemandModels)} />
       <MetricGrid
         items={[
           { label: L("已用占比", "Used"), value: limit > 0 ? percent(used / limit) : "—", sub: `${usd(used)} / ${usd(limit)}` },
@@ -372,8 +372,8 @@ export function IncludedPage(ctx: PageContext) {
     L(`${count(p.eventCount)} 次请求 · ${p.models.length} 个模型`, `${count(p.eventCount)} requests · ${p.models.length} models`);
   const api = pools.api.percentUsed ?? 0;
   const auto = pools.cursor.percentUsed ?? 0;
-  const cursorName = L("Cursor 模型", "Cursor models");
-  const otherName = L("其他模型", "Other models");
+  const cursorName = poolLabel("cursor");
+  const otherName = poolLabel("api");
 
   return (
     <>
@@ -386,7 +386,7 @@ export function IncludedPage(ctx: PageContext) {
           poolMetric(pools.cursor),
           poolMetric(pools.api),
           { label: L("Cursor 模型（API 价）", "Cursor models (API price)"), value: usd(pools.cursor.costCents), sub: poolValue(pools.cursor), spark: daily14.cursor, sparkKind: "auto" },
-          { label: L("其他模型（API 价）", "Other models (API price)"), value: usd(pools.api.costCents), sub: poolValue(pools.api), spark: daily14.api },
+          { label: L("Other 模型（API 价）", "Other models (API price)"), value: usd(pools.api.costCents), sub: poolValue(pools.api), spark: daily14.api },
           {
             label: L("赠送额度", "Bonus credit"),
             value: usd(s.bonusSpendCents),
@@ -417,7 +417,7 @@ export function IncludedPage(ctx: PageContext) {
           <Legend
             items={[
               { label: L("Cursor 模型（Auto / Composer）", "Cursor models (Auto / Composer)"), cls: "fill-auto" },
-              { label: L("其他模型（API）", "Other models (API)"), cls: "fill-included" },
+              { label: L("Other 模型（API）", "Other models (API)"), cls: "fill-included" },
             ]}
           />
         </Card>
@@ -430,7 +430,7 @@ export function IncludedPage(ctx: PageContext) {
           />
           <div class="notes-inline muted">
             {L(
-              `两个额度池相互独立、分别计算百分比：Cursor 模型已用 ${auto.toFixed(1)}%，其他模型已用 ${api.toFixed(1)}%。`,
+              `两个额度池相互独立、分别计算百分比：Cursor 模型已用 ${auto.toFixed(1)}%，Other 模型已用 ${api.toFixed(1)}%。`,
               `The two pools are independent, each measured in percent: Cursor models ${auto.toFixed(1)}% used, other models ${api.toFixed(1)}% used.`,
             )}
           </div>
@@ -447,9 +447,9 @@ export function IncludedPage(ctx: PageContext) {
         />
         <BucketModels
           rows={rows.filter((m) => modelPool(m.model, bucket) === "api")}
-          title={L("其他模型（API）", "Other models (API)")}
+          title={L("Other 模型（API）", "Other models (API)")}
           onExport={onExport}
-          exportName={L("套餐内-其他模型", "included-other-models")}
+          exportName={L("套餐内-Other模型", "included-other-models")}
           onPick={onPickModel}
           cls="fill-included"
         />
@@ -457,16 +457,16 @@ export function IncludedPage(ctx: PageContext) {
       <Notes
         items={[
           L(
-            "Cursor 模型指 Auto、Composer 等 Cursor 自有或自动路由的模型；其他模型指手动指定的模型，按 API 价计入。",
+            "Cursor 模型指 Auto、Composer 等 Cursor 自有或自动路由的模型；Other 模型指手动指定的模型，按 API 价计入。",
             "Cursor models are Auto, Composer and other Cursor-owned or auto-routed models; other models are the ones you pick by name, counted at API prices.",
           ),
           api >= 100 &&
             L(
-              "其他模型额度已用完，之后手动指定模型的请求计入个人按需；切换到 Auto 仍走 Cursor 模型额度。",
+              "Other 模型额度已用完，之后手动指定模型的请求计入个人按需；切换到 Auto 仍走 Cursor 模型额度。",
               "The other-models pool is used up: named-model requests now bill on-demand, while Auto still draws on the Cursor-models pool.",
             ),
           auto >= 100 && L("Cursor 模型额度已用完，之后的 Auto 请求计入个人按需。", "The Cursor-models pool is used up; Auto requests now bill on-demand."),
-          api < 100 && auto < 100 && api - auto > 30 && L("其他模型额度消耗明显更快，可以多用 Auto 来节省。", "The other-models pool is draining much faster; using Auto more can stretch it."),
+          api < 100 && auto < 100 && api - auto > 30 && L("Other 模型额度消耗明显更快，可以多用 Auto 来节省。", "The other-models pool is draining much faster; using Auto more can stretch it."),
           L(
             `套餐内请求按 API 价合计约 ${usd(pools.cursor.costCents + pools.api.costCents)}。`,
             `Included requests total about ${usd(pools.cursor.costCents + pools.api.costCents)} at API prices.`,

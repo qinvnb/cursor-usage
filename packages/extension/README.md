@@ -15,9 +15,9 @@ the shared weekly usage pool under The X Subscription has yet to be verified.
 
 ## Features
 
-- **Status bar**: `Plan Auto x% · API y%` or `On-demand $x / $y`, coloured when a threshold is
-  crossed. Hover for both included pools (Cursor models / other models), on-demand spend and this
-  cycle's tokens
+- **Status bar**: `Cursor models x% · Other models y%` (replacing a full pool with `On-demand
+  z%`), coloured when a displayed item crosses a threshold. Hover for both included pools
+  (Cursor models / Other models), on-demand spend and this cycle's tokens
 - **Dashboard** (`Cursor Usage: Open Usage Dashboard`): quota rings with end-of-cycle projection,
   daily trend (cost / tokens), on-demand and included breakdowns, activity heatmap, model costs,
   tokens and cache hit rate, past cycles. Follows the editor theme
@@ -66,8 +66,8 @@ Cursor 已更名为 Grok Build。当前扩展按旧版 Cursor 套餐的月度额
 
 ### 功能
 
-- **状态栏**：显示「套餐 Auto x% · API y%」或「按需 $x / $y」，超过预警阈值时变色；悬停查看
-  两个套餐内额度池（Cursor 模型 / 其他模型）、个人按需和本周期 Token 明细
+- **状态栏**：默认显示「Cursor 模型 x% · Other 模型 y%」，任一额度用完时替换为「个人按需 z%」，
+  超过预警阈值时变色；悬停查看两个套餐内额度池（Cursor 模型 / Other 模型）、个人按需和本周期 Token 明细
 - **用量看板**（命令 `Cursor Usage: 打开用量看板`）：额度环形进度与周期末预估、每日趋势（金额 / Token）、
   个人按需 / 套餐内分析、日期与使用时段热力图、模型成本、Token 与缓存命中率、历史周期对比；跟随编辑器主题
 - **预警通知**：两个额度池或个人按需超过阈值（默认 80% / 95%）、超过自定义按需预算，

@@ -15,6 +15,6 @@ export {
   type AlertConfig,
 } from "./alerts";
 export { completeDaily, localDateKey } from "./daily";
-export { autoBucketModels, hasPoolSplit, includedPools, modelPool, poolLabel, POOL_HINT, type Pool, type PoolUsage } from "./pools";
+export { autoBucketModels, estimatedPoolLimitCents, hasPoolSplit, includedPools, modelPool, poolLabel, POOL_HINT, POOL_LIMIT_MIN_PERCENT, type Pool, type PoolUsage } from "./pools";
 export { getLang, L, normalizeLangPref, onLangChange, plural, resolveLang, setLang, type Lang, type LangPref } from "./i18n";
 export { UsageEngine, FULL_REFRESH_MS, type EngineSnapshot, type EngineStatus, type RefreshOptions } from "./engine";

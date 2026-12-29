@@ -67,16 +67,43 @@ class SummaryFileTests(unittest.TestCase):
         try:
             i18n.set_language("zh")
             self.assertEqual(
-                format_usage_lines(summary)[1:],
-                ["套餐内 Cursor 模型（Auto）已用 10%", "套餐内其他模型（API）已用 100%"],
+                format_usage_lines(summary),
+                [
+                    "个人按需已用 23%（$4.56 / $20.00，剩余 $15.44）",
+                    "套餐内 Cursor 模型（Auto）已用 10%",
+                    "套餐内 Other 模型（API）已用 100%",
+                ],
             )
             i18n.set_language("en")
             self.assertEqual(
-                format_usage_lines(summary)[1:],
-                ["Included Cursor models (Auto): 10% used", "Included other models (API): 100% used"],
+                format_usage_lines(summary),
+                [
+                    "On-demand: 23% used ($4.56 / $20.00, $15.44 left)",
+                    "Included Cursor models (Auto): 10% used",
+                    "Included Other models (API): 100% used",
+                ],
             )
             with_tokens = {**summary, "tokens": {"total": 259_876_000}}
             self.assertEqual(format_usage_lines(with_tokens)[-1], "Tokens this cycle: 259.9M")
+
+            split["includedModels"] = [
+                {"model": "composer-2", "costCents": 125},
+                {"model": "claude-opus", "costCents": 9850},
+            ]
+            store.save_usage(split)
+            with_costs = store.load_summary()
+            self.assertEqual((with_costs["autoCostCents"], with_costs["apiCostCents"]), (125.0, 9850.0))
+            self.assertEqual((with_costs["autoLimitCents"], with_costs["apiLimitCents"]), (1200, 9900))
+            i18n.set_language("zh")
+            self.assertEqual(
+                format_usage_lines(with_costs)[1:],
+                ["套餐内 Cursor 模型（Auto）已用 10%（API 价 $1.25 / ~$12）", "套餐内 Other 模型（API）已用 100%（API 价 $98.50 / ~$99）"],
+            )
+            i18n.set_language("en")
+            self.assertEqual(
+                format_usage_lines(with_costs)[1:],
+                ["Included Cursor models (Auto): 10% used ($1.25 / ~$12 API)", "Included Other models (API): 100% used ($98.50 / ~$99 API)"],
+            )
         finally:
             i18n.set_language("zh")
 

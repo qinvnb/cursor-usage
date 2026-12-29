@@ -129,20 +129,49 @@ describe("node host", () => {
 
 describe("status bar", () => {
   it("auto mode shows included until exhausted, then on-demand", () => {
-    expect(statusView(summary({ includedUsedCents: 500 }), idle, "auto").text).toBe("$(pulse) 套餐 $5.00 / $20.00");
-    expect(statusView(summary(), idle, "auto").text).toBe("$(pulse) 按需 $12.34 / $600");
-    expect(statusView(summary(), idle, "both").text).toContain("套餐 $20.00 / $20.00 · 按需");
+    expect(statusView(summary({ includedUsedCents: 500 }), idle, "auto").text).toBe("$(pulse) 套餐内 25%");
+    expect(statusView(summary({ includedUsedCents: 500 }), idle, "auto").tooltip).toContain("| 套餐内 | 25% | 75% | $5.00 | $20 |");
+    expect(statusView(summary(), idle, "auto").text).toBe("$(pulse) 个人按需 2%");
+    expect(statusView(summary({ individualLimitCents: 0 }), idle, "auto").text).toBe("$(pulse) 个人按需 $12.34");
+    expect(statusView(summary({ individualLimitCents: 0 }), idle, "auto").tooltip).toContain("| 个人按需 | — | — | $12.34 | — |");
+    expect(statusView(summary(), idle, "both").text).toBe("$(pulse) 套餐内 100% · 个人按需 2%");
+    expect(summaryText(summary({ includedUsedCents: 500 }))).toContain("套餐内：已用 25%（$5.00 / $20）");
   });
 
-  it("shows the two included pools when the plan splits them", () => {
+  it("shows both included pools and swaps any full pool for on-demand in auto mode", () => {
     const pools = summary({ autoPercentUsed: 10.4, apiPercentUsed: 62 });
-    expect(statusView(pools, idle, "auto").text).toBe("$(pulse) 套餐 Auto 10% · API 62%");
+    expect(statusView(pools, idle, "auto").text).toBe("$(pulse) Cursor 模型 10% · Other 模型 62%");
     expect(statusView(pools, idle, "included").level).toBe("ok");
+
     const apiDone = summary({ autoPercentUsed: 10.4, apiPercentUsed: 100 });
-    expect(statusView(apiDone, idle, "auto").text).toBe("$(pulse) 按需 $12.34 / $600");
+    expect(statusView(apiDone, idle, "auto").text).toBe("$(pulse) Cursor 模型 10% · 个人按需 2%");
+    expect(statusView(apiDone, idle, "auto").level).toBe("ok");
     expect(statusView(apiDone, idle, "included").level).toBe("danger");
-    expect(statusView(apiDone, idle, "auto").tooltip).toContain("| 套餐内 · 其他模型（API） | 100% | 100% | 0% |");
-    expect(summaryText(apiDone)).toContain("套餐内 Cursor 模型（Auto）：已用 10%");
+    expect(statusView(apiDone, idle, "both").text).toBe("$(pulse) Cursor 模型 10% · Other 模型 100% · 个人按需 2%");
+    expect(statusView(apiDone, idle, "auto").tooltip).toContain("| 套餐内 · Other 模型（API） | 100% | 0% | — | — |");
+    expect(statusView(apiDone, idle, "auto").tooltip).toContain("| 个人按需 | 2% | 98% | $12.34 | $600 |");
+    expect(summaryText(apiDone)).toContain("套餐内 · Cursor 模型（Auto）：已用 10%");
+    expect(summaryText(apiDone)).toContain("套餐内 · Other 模型（API）：已用 100%");
+    expect(summaryText(apiDone)).toContain("个人按需：已用 2%（$12.34 / $600，剩余 $587.66）");
+
+    const withCosts = summary({ autoPercentUsed: 10.4, apiPercentUsed: 100, autoCostCents: 125, apiCostCents: 9850 });
+    expect(statusView(withCosts, idle, "auto").text).toBe("$(pulse) Cursor 模型 10% · 个人按需 2%");
+    expect(statusView(withCosts, idle, "auto").tooltip).toContain("| 套餐内 · Cursor 模型（Auto） | 10% | 90% | $1.25 | ~$12 |");
+    expect(statusView(withCosts, idle, "auto").tooltip).toContain("| 套餐内 · Other 模型（API） | 100% | 0% | $98.50 | ~$99 |");
+    expect(summaryText(withCosts)).toContain("套餐内 · Cursor 模型（Auto）：已用 10%（API 价 $1.25 / ~$12）");
+    expect(summaryText(withCosts)).toContain("套餐内 · Other 模型（API）：已用 100%（API 价 $98.50 / ~$99）");
+
+    const tinyAuto = summary({ autoPercentUsed: 0, apiPercentUsed: 15.6, autoCostCents: 49, apiCostCents: 3104, apiLimitCents: 19800 });
+    expect(statusView(tinyAuto, idle, "auto").tooltip).toContain("| 套餐内 · Cursor 模型（Auto） | 0% | 100% | $0.49 | — |");
+    expect(statusView(tinyAuto, idle, "auto").tooltip).toContain("| 套餐内 · Other 模型（API） | 16% | 84% | $31.04 | ~$198 |");
+
+    const autoDone = summary({ autoPercentUsed: 100, apiPercentUsed: 62 });
+    expect(statusView(autoDone, idle, "auto").text).toBe("$(pulse) Other 模型 62% · 个人按需 2%");
+    expect(statusView(autoDone, idle, "auto").level).toBe("ok");
+
+    const bothDone = summary({ autoPercentUsed: 100, apiPercentUsed: 100 });
+    expect(statusView(bothDone, idle, "auto").text).toBe("$(pulse) 个人按需 2%");
+    expect(statusView(bothDone, idle, "auto").level).toBe("ok");
   });
 
   it("shows this cycle's tokens in the tooltip and summary", () => {
@@ -155,11 +184,16 @@ describe("status bar", () => {
   it("speaks English when the language is English", () => {
     setLang("en");
     try {
-      const pools = summary({ autoPercentUsed: 10.4, apiPercentUsed: 100 });
-      expect(statusView(pools, idle, "included").text).toBe("$(pulse) Plan Auto 10% · API 100%");
-      expect(statusView(pools, idle, "auto").text).toBe("$(pulse) On-demand $12.34 / $600");
-      expect(statusView(pools, idle, "auto").tooltip).toContain("| Included · Other models (API) | 100% | 100% | 0% |");
-      expect(summaryText(pools)).toContain("Included Cursor models (Auto): 10% used");
+      const pools = summary({ autoPercentUsed: 10.4, apiPercentUsed: 100, autoCostCents: 125, apiCostCents: 9850 });
+      expect(statusView(pools, idle, "included").text).toBe("$(pulse) Cursor models 10% · Other models 100%");
+      expect(statusView(pools, idle, "auto").text).toBe("$(pulse) Cursor models 10% · On-demand 2%");
+      expect(statusView(summary({ autoPercentUsed: 100, apiPercentUsed: 100 }), idle, "auto").text).toBe("$(pulse) On-demand 2%");
+      expect(statusView(pools, idle, "auto").tooltip).toContain("| Included · Cursor models (Auto) | 10% | 90% | $1.25 | ~$12 |");
+      expect(statusView(pools, idle, "auto").tooltip).toContain("| Included · Other models (API) | 100% | 0% | $98.50 | ~$99 |");
+      expect(statusView(pools, idle, "auto").tooltip).toContain("| On-demand | 2% | 98% | $12.34 | $600 |");
+      expect(summaryText(pools)).toContain("Included · Cursor models (Auto): 10% used ($1.25 / ~$12 API)");
+      expect(summaryText(pools)).toContain("Included · Other models (API): 100% used ($98.50 / ~$99 API)");
+      expect(summaryText(pools)).toContain("On-demand: 2% used ($12.34 / $600, $587.66 left)");
       expect(summaryText(null)).toBe("Cursor usage: not synced yet");
     } finally {
       setLang("zh");

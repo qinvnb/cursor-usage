@@ -1,8 +1,23 @@
-import type { CursorClient } from "./client";
+import { CursorApiError, type CursorClient } from "./client";
 import { asInt } from "./num";
 import type { UsageEvent } from "./types";
 
 const MAX_PAGES = 100;
+const FILTERED_EVENTS_RPC = "aiserver.v1.DashboardService/GetFilteredUsageEvents";
+
+async function fetchEventPages(fetchPage: (page: number) => Promise<any>): Promise<UsageEvent[]> {
+  const events: UsageEvent[] = [];
+  let total: number | null = null;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const data = await fetchPage(page);
+    if (total === null) total = asInt(data.totalUsageEventsCount);
+    const batch = data.usageEventsDisplay || [];
+    if (!Array.isArray(batch)) break;
+    events.push(...batch);
+    if (!batch.length || events.length >= total) break;
+  }
+  return events;
+}
 
 export async function fetchFilteredUsageEvents(
   client: CursorClient,
@@ -12,24 +27,33 @@ export async function fetchFilteredUsageEvents(
   endMs: string | number,
   pageSize = 200,
 ): Promise<UsageEvent[]> {
-  const events: UsageEvent[] = [];
-  let total: number | null = null;
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const data = await client.webPost("/api/dashboard/get-filtered-usage-events", token, {
-      teamId: 0,
-      startDate: String(startMs),
-      endDate: String(endMs),
-      userId,
-      page,
-      pageSize,
-    });
-    if (total === null) total = asInt(data.totalUsageEventsCount);
-    const batch = data.usageEventsDisplay || [];
-    if (!Array.isArray(batch)) break;
-    events.push(...batch);
-    if (!batch.length || events.length >= total) break;
+  const viaRpc = () =>
+    fetchEventPages((page) =>
+      client.connectPost(
+        FILTERED_EVENTS_RPC,
+        token,
+        { teamId: 0, startDate: String(startMs), endDate: String(endMs), page, pageSize },
+        60_000,
+      ),
+    );
+  // Exchanged User API Key tokens (api_key_token) are rejected by cursor.com cookie APIs
+  // (/api/auth/me returns 204, so userId is 0), while api2 Connect RPC accepts Bearer auth.
+  if (!(userId > 0)) return viaRpc();
+  try {
+    return await fetchEventPages((page) =>
+      client.webPost("/api/dashboard/get-filtered-usage-events", token, {
+        teamId: 0,
+        startDate: String(startMs),
+        endDate: String(endMs),
+        userId,
+        page,
+        pageSize,
+      }),
+    );
+  } catch (error) {
+    if (!(error instanceof CursorApiError)) throw error;
+    return viaRpc();
   }
-  return events;
 }
 
 export function eventTimestamp(event: UsageEvent): number {
@@ -81,8 +105,8 @@ export class UsageEventCache {
     this.syncedAt = 0;
   }
 
-  async events(token: string, userId: number, start: string | number, end: string | number): Promise<UsageEvent[]> {
-    const key = `${userId}|${start}|${end}`;
+  async events(token: string, userId: number, start: string | number, end: string | number, ownerKey?: string | number | null): Promise<UsageEvent[]> {
+    const key = `${ownerKey ?? userId}|${start}|${end}`;
     const now = this.now();
     const full = this.key !== key || !this.cached.length || now - this.syncedAt >= UsageEventCache.FULL_RESYNC_MS;
     if (full) {

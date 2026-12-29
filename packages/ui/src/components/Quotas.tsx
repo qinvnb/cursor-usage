@@ -1,4 +1,4 @@
-import { hasPoolSplit, includedPools, L, POOL_HINT, poolLabel, totalTokens, type BucketModelRow, type Pool, type PoolUsage, type Report } from "@cursor-usage/core";
+import { estimatedPoolLimitCents, hasPoolSplit, includedPools, L, POOL_HINT, poolLabel, totalTokens, type BucketModelRow, type Pool, type PoolUsage, type Report } from "@cursor-usage/core";
 import { quota, type Cycle, type DaySeries, type Quota } from "../derive";
 import { count, times, tokens, usd } from "../format";
 import { Chip, Ring, type Tone } from "./kit";
@@ -80,21 +80,29 @@ export function QuotaBlock({
   kind,
   cycle,
   detail,
+  events,
   single = false,
 }: {
   label: string;
   q: Quota;
   kind: "included" | "ondemand";
   cycle: Cycle | null;
-  /** Third row, e.g. API value and request count. */
+  /** Third row fallback or extra detail, e.g. API value and request count. */
   detail?: string;
+  /** Billable request count for this bucket, shown alongside used/limit amounts. */
+  events?: number;
   single?: boolean;
 }) {
   const hasLimit = q.limitCents > 0;
+  const usedPct = q.ratio * 100;
+  const leftPct = Math.max(0, 100 - usedPct);
+  const projPct = hasLimit && q.projectedCents !== null ? (q.projectedCents / q.limitCents) * 100 : null;
   const over = hasLimit && q.projectedCents !== null && q.projectedCents > q.limitCents;
   const ringTone: Tone = q.level === "danger" ? "danger" : q.level === "warn" ? "warn" : "info";
   const left = usd(Math.max(0, q.remainingCents));
-  const first: Line = hasLimit ? { text: L(`剩余 ${left}`, `${left} left`) } : { text: L("本周期未设置上限", "No limit this cycle") };
+  const first: Line = hasLimit
+    ? { text: L(`剩余 ${pctText(leftPct)}（${left}）`, `${pctText(leftPct)} left (${left})`) }
+    : { text: L("本周期未设置上限", "No limit this cycle") };
   const second: Line =
     hasLimit && q.remainingCents <= 0
       ? {
@@ -103,18 +111,34 @@ export function QuotaBlock({
         }
       : q.projectedCents !== null
         ? over
-          ? { text: L(`按当前节奏，周期末将达到 ${usd(q.projectedCents)}`, `At this pace: ${usd(q.projectedCents)} by cycle end`), cls: "over" }
-          : { text: L(`预计周期末 ${usd(q.projectedCents)}`, `Projected ${usd(q.projectedCents)} by cycle end`) }
+          ? {
+              text: L(
+                `按当前节奏，周期末将达到 ${projPct !== null ? `${projPct.toFixed(0)}%（${usd(q.projectedCents)}）` : usd(q.projectedCents)}`,
+                `At this pace: ${projPct !== null ? `${projPct.toFixed(0)}% (${usd(q.projectedCents)})` : usd(q.projectedCents)} by cycle end`,
+              ),
+              cls: "over",
+            }
+          : {
+              text: L(
+                `预计周期末 ${projPct !== null ? `${projPct.toFixed(0)}%（${usd(q.projectedCents)}）` : usd(q.projectedCents)}`,
+                `Projected ${projPct !== null ? `${projPct.toFixed(0)}% (${usd(q.projectedCents)})` : usd(q.projectedCents)} by cycle end`,
+              ),
+            }
         : { text: noPace() };
+  const amountLine = hasLimit
+    ? kind === "ondemand"
+      ? `${usd(q.usedCents)} / ${usdLimit(q.limitCents)}${events !== undefined ? ` · ${times(events)}` : ""}`
+      : `${usd(q.usedCents)} / ${usdLimit(q.limitCents)}${detail ? ` · ${detail}` : ""}`
+    : detail;
   return (
     <QuotaCard
-      ring={<Ring value={hasLimit ? q.ratio : 0} marker={hasLimit && cycle ? cycle.fraction : null} tone={ringTone} kind={kind} label={hasLimit ? `${Math.round(q.ratio * 100)}%` : "—"} />}
+      ring={<Ring value={hasLimit ? q.ratio : 0} marker={hasLimit && cycle ? cycle.fraction : null} tone={ringTone} kind={kind} label={hasLimit ? `${Math.round(usedPct)}%` : "—"} />}
       kind={kind}
       label={label}
       chip={status(q, cycle)}
-      value={usd(q.usedCents)}
-      unit={hasLimit ? `/ ${usd(q.limitCents)}` : undefined}
-      lines={[first, second, detail ? { text: detail, cls: "faint" } : undefined]}
+      value={hasLimit ? pctText(usedPct) : usd(q.usedCents)}
+      unit={hasLimit ? L("已用", "used") : undefined}
+      lines={[first, second, amountLine ? { text: amountLine } : undefined]}
       single={single}
     />
   );
@@ -149,7 +173,12 @@ export function poolPace(p: PoolUsage, cycle: Cycle | null): PoolPace {
 
 const pctText = (v: number) => `${v >= 99.95 || v === 0 ? v.toFixed(0) : v.toFixed(1)}%`;
 
-const apiValue = (cents: number, events: number) => L(`API 价 ${usd(cents)} · ${times(events)}`, `${usd(cents)} API value · ${times(events)}`);
+const usdInt = (cents: number) => `$${Math.round(Number(cents || 0) / 100).toLocaleString("en-US")}`;
+const usdLimit = (cents: number) => (Math.round(cents) % 100 === 0 ? usdInt(cents) : usd(cents));
+const apiValue = (cents: number, events: number, estLimitCents: number | null = null) => {
+  const amount = estLimitCents ? `${usd(cents)} / ~${usdInt(estLimitCents)}` : usd(cents);
+  return L(`API 价 ${amount} · ${times(events)}`, `${amount} API · ${times(events)}`);
+};
 
 /** After a pool is used up, where its requests go. */
 export function poolExhaustedText(pool: Pool): string {
@@ -183,17 +212,21 @@ export function PoolBlock({ p, cycle, single = false }: { p: PoolUsage; cycle: C
       chip={pace.status}
       value={pctText(pct)}
       unit={L("已用", "used")}
-      lines={[{ text: L(`剩余约 ${left}`, `~${left} left`) }, second, { text: apiValue(p.costCents, p.eventCount), cls: "faint" }]}
+      lines={[{ text: L(`剩余约 ${left}`, `~${left} left`) }, second, { text: apiValue(p.costCents, p.eventCount, estimatedPoolLimitCents(p.costCents, p.percentUsed)) }]}
       single={single}
     />
   );
+}
+
+export function bucketEvents(rows: BucketModelRow[] | undefined): number {
+  return (rows || []).reduce((a, m) => a + Number(m.eventCount || 0), 0);
 }
 
 export function bucketDetail(rows: BucketModelRow[] | undefined): string {
   const list = rows || [];
   return apiValue(
     list.reduce((a, m) => a + Number(m.costCents || 0), 0),
-    list.reduce((a, m) => a + Number(m.eventCount || 0), 0),
+    bucketEvents(list),
   );
 }
 
@@ -218,7 +251,7 @@ export function Quotas({ report, cycle, series }: { report: Report; cycle: Cycle
         ) : (
           <QuotaBlock label={L("套餐内额度", "Included usage")} q={included} kind="included" cycle={cycle} detail={bucketDetail(report.includedModels)} />
         )}
-        <QuotaBlock label={L("个人按需", "On-demand")} q={onDemand} kind="ondemand" cycle={cycle} detail={bucketDetail(report.onDemandModels)} />
+        <QuotaBlock label={L("个人按需", "On-demand")} q={onDemand} kind="ondemand" cycle={cycle} detail={bucketDetail(report.onDemandModels)} events={bucketEvents(report.onDemandModels)} />
       </div>
       <div class="totals num">
         <span class="stat-pill" title={L("按各模型 API 价格累计的用量价值，套餐内部分不等于实际扣费", "Usage valued at each model's API price; the included part is not what you are billed")}>

@@ -223,22 +223,44 @@ def format_usage_lines(summary: dict | None) -> list[str]:
             return "$0.00"
 
     lines = []
-    if float(summary.get("individualLimitCents") or 0) > 0:
-        used = usd(summary.get("individualUsedCents"))
-        limit = usd(summary.get("individualLimitCents"))
+    ind_limit = float(summary.get("individualLimitCents") or 0)
+    if ind_limit > 0:
+        ind_used = float(summary.get("individualUsedCents") or 0)
+        ond_pct = f"{round(ind_used / ind_limit * 100)}%"
+        used = usd(ind_used)
+        limit = usd(ind_limit)
         left = usd(summary.get("individualRemainingCents"))
-        lines.append(L(f"按需 {used} / {limit}，剩余 {left}", f"On-demand {used} / {limit}, {left} left"))
+        lines.append(L(f"个人按需已用 {ond_pct}（{used} / {limit}，剩余 {left}）", f"On-demand: {ond_pct} used ({used} / {limit}, {left} left)"))
     auto_pct = summary.get("autoPercentUsed")
     api_pct = summary.get("apiPercentUsed")
     if auto_pct is not None or api_pct is not None:
         auto = f"{float(auto_pct or 0):.0f}%"
         api = f"{float(api_pct or 0):.0f}%"
-        lines.append(L(f"套餐内 Cursor 模型（Auto）已用 {auto}", f"Included Cursor models (Auto): {auto} used"))
-        lines.append(L(f"套餐内其他模型（API）已用 {api}", f"Included other models (API): {api} used"))
+        def pool_usd(cost_val: object, limit_val: object, pct_val: object) -> str:
+            if cost_val is None:
+                return ""
+            est = limit_val
+            if est is None:
+                try:
+                    c = float(cost_val)
+                    p = float(pct_val or 0)
+                    if c > 0 and p >= 1.0:
+                        d = int((c / (p / 100.0)) / 100.0 + 0.5)
+                        est = d * 100 if d > 0 else None
+                except (TypeError, ValueError):
+                    est = None
+            lim = f" / ~${int(float(est) / 100 + 0.5):,}" if est is not None else ""
+            return L(f"（API 价 {usd(cost_val)}{lim}）", f" ({usd(cost_val)}{lim} API)")
+
+        auto_usd = pool_usd(summary.get("autoCostCents"), summary.get("autoLimitCents"), auto_pct)
+        api_usd = pool_usd(summary.get("apiCostCents"), summary.get("apiLimitCents"), api_pct)
+        lines.append(L(f"套餐内 Cursor 模型（Auto）已用 {auto}{auto_usd}", f"Included Cursor models (Auto): {auto} used{auto_usd}"))
+        lines.append(L(f"套餐内 Other 模型（API）已用 {api}{api_usd}", f"Included Other models (API): {api} used{api_usd}"))
     elif float(summary.get("includedLimitCents") or 0) > 0:
-        used = usd(summary.get("includedUsedCents"))
-        limit = usd(summary.get("includedLimitCents"))
-        lines.append(L(f"套餐内 {used} / {limit}", f"Included {used} / {limit}"))
+        inc_used = float(summary.get("includedUsedCents") or 0)
+        inc_limit = float(summary.get("includedLimitCents") or 0)
+        inc_pct = f"{round(inc_used / inc_limit * 100)}%"
+        lines.append(L(f"套餐内已用 {inc_pct}（{usd(inc_used)} / {usd(inc_limit)}）", f"Included: {inc_pct} used ({usd(inc_used)} / {usd(inc_limit)})"))
     token_info = summary.get("tokens")
     if isinstance(token_info, dict) and token_info.get("total"):
         total = format_tokens(token_info.get("total"))
