@@ -60,11 +60,20 @@ jobs:
                   raise SystemExit(f"Corrupt release file: {corrupt}")
           '@ | python - "release/CursorUsage-$env:GITHUB_REF_NAME-win-x64.zip"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Upload ZIP to GitHub Releases
+      - name: Package Cursor extension VSIX
+        shell: pwsh
+        run: |
+          npm run package:extension
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload release assets to GitHub Releases
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          gh release create $tag "release/CursorUsage-$tag-win-x64.zip" --verify-tag --title "Cursor Usage $tag" --notes-from-tag
+          $extVersion = node -p "require('./packages/extension/package.json').version"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $vsix = "release/cursor-usage-$extVersion.vsix"
+          if (-not (Test-Path $vsix)) { throw "Missing VSIX: $vsix" }
+          gh release create $tag "release/CursorUsage-$tag-win-x64.zip" $vsix --verify-tag --title "Cursor Usage $tag" --notes-from-tag
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

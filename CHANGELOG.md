@@ -2,6 +2,12 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/)。
 
+## 2.1.4 - 2026-12-30
+
+- 使用 Cursor User API Key（`CURSOR_API_KEY` 或手动填写 `crsr_…`）鉴权，以及网页端 Cookie 接口不可用时，改用 `api2.cursor.sh` Connect RPC（`GetFilteredUsageEvents` / `GetAggregatedUsageEvents`）拉取事件与模型明细，修复每日趋势、模型用量、Token 与分池金额为空的问题。
+- 全仓中文文案统一将 API 额度池命名改为 `Other 模型`；看板顶部三张额度卡与桌面端托盘菜单统一为「优先百分比 + 金额与整数估算上限」。
+- 扩展 0.1.5：状态栏默认模式改为展示 `Cursor 模型` 与 `Other 模型`，任一额度池用完时自动替换为 `个人按需`；三个维度统一按百分比展示，悬停表格与复制摘要同步展示已用/剩余百分比、API 价金额及整数估算上限。
+
 ## 2.1.3 - 2026-12-09
 
 - Windows 桌面版支持在设置中使用 Cursor User API Key，也可通过 `CURSOR_API_KEY` 环境变量提供。
